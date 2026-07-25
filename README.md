@@ -1,36 +1,52 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Club Courts
 
-## Getting Started
+A court-scheduling web app for a tennis club: members log in, book courts up to a
+week ahead, find other members to play with, and register for lessons/programs.
 
-First, run the development server:
+**Stack:** Next.js (App Router) + Supabase (Postgres + Auth). TypeScript, Tailwind.
+
+## Key rules (all enforced in Postgres, not just the UI)
+
+- **Rolling release window:** a given day's courts open for booking exactly 7 days
+  ahead at 10:00 PM club-local time. Computed from `now()` — no cron job.
+- **6 courts**, each with admin-configurable durations; all allow 1h/2h, two also
+  allow 1.5h.
+- **Per-member cap** of 3 active bookings (configurable); tagged players don't
+  count against their own cap.
+- **No double-booking:** a Postgres `EXCLUDE` constraint guarantees it even under
+  concurrent requests.
+- **Admin-invite-only** accounts; identity on the booking calendar is hidden from
+  non-participants.
+- **Programs** with capacity, waitlist auto-promotion, and per-registration
+  payment status.
+
+Booking/registration logic lives in `SECURITY DEFINER` RPCs (`create_booking`,
+`register_for_program`, …) so validation is atomic and race-safe.
+
+## Local development
+
+Requires Docker (for local Supabase) and Node.
 
 ```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+npm install
+npx supabase start          # local Postgres + Auth + Mailpit
+npx supabase db reset       # apply migrations + seed
+npm run dev                 # http://localhost:3000
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+Bootstrap a local admin (one-time after each `db reset`) — see `tests/README.md`.
+Invite emails are captured by Mailpit at http://localhost:54324.
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+## Project layout
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+- `app/(auth)/` — login, accept-invite
+- `app/(member)/` — dashboard, booking calendar, my-bookings, members, programs
+- `app/admin/` — roster, courts, programs, bookings oversight, settings
+- `app/api/admin/invite/` — service-role invite endpoint
+- `lib/` — Supabase clients, auth guards, booking-window math, server actions
+- `supabase/migrations/` — schema, RPCs, RLS, grants
+- `tests/` — Playwright + RPC integration tests (`bash tests/run-all.sh`)
 
-## Learn More
+## Deployment
 
-To learn more about Next.js, take a look at the following resources:
-
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
-
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
-
-## Deploy on Vercel
-
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+See [DEPLOY.md](DEPLOY.md) for Supabase Cloud + Vercel setup.
